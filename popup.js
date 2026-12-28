@@ -1,13 +1,7 @@
-document.addEventListener('DOMContentLoaded', () => {
-  const autoGroupCheckbox = document.getElementById('autoGroupCheckbox');
+import { isEnabled, setEnabled } from './settings.js';
 
-  // Load the saved state
-  chrome.storage.sync.get('autoGroupingEnabled', (data) => {
-    autoGroupCheckbox.checked = data.autoGroupingEnabled !== false;
-  });
+const autoGroupCheckbox = document.getElementById('autoGroupCheckbox');
 
-  // Save the state when the checkbox is clicked
-  autoGroupCheckbox.addEventListener('change', () => {
-    chrome.storage.sync.set({ autoGroupingEnabled: autoGroupCheckbox.checked });
-  });
-});
+autoGroupCheckbox.addEventListener('change', () => setEnabled(autoGroupCheckbox.checked));
+
+autoGroupCheckbox.checked = await isEnabled();

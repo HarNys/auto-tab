@@ -1,5 +1,6 @@
 // Connects browser events to the grouping rules in grouping.js.
 import { findGroup, formatTitle, staleTitles, tabIdsByGroupName } from './grouping.js';
+import { isEnabled, onEnabled } from './settings.js';
 
 // Tab groups only exist in normal windows. Popups (e.g. OAuth login windows)
 // must never be touched: grouping them crashes the browser process.
@@ -13,16 +14,16 @@ const isNormalWindow = async (windowId) => {
 };
 
 // All grouping work runs through one queue so concurrent tab events can't
-// race each other into creating duplicate groups.
+// race each other into creating duplicate groups. Nothing runs while grouping is
+// off. The setting is read when a task starts, not when it is queued.
 let queue = Promise.resolve();
 const enqueue = (task) => {
-  queue = queue.then(task).catch(e => console.error('Grouping failed:', e));
+  queue = queue
+    .then(async () => {
+      if (await isEnabled()) await task();
+    })
+    .catch(e => console.error('Grouping failed:', e));
   return queue;
-};
-
-const isEnabled = async () => {
-  const data = await chrome.storage.sync.get('autoGroupingEnabled');
-  return data.autoGroupingEnabled !== false;
 };
 
 // Runs the task for each normal window. A failure in one doesn't stop the others.
@@ -61,17 +62,14 @@ const updateTitles = async (windowId) => {
 
 const updateAllTitles = () => enqueue(() => forEachWindow(updateTitles));
 
-const groupAllTabs = () => enqueue(async () => {
-  if (!(await isEnabled())) return;
-
-  await forEachWindow(async (windowId) => {
-    await groupTabs(windowId, await chrome.tabs.query({ windowId }));
-    await updateTitles(windowId);
-  });
-});
+const groupAllTabs = () => enqueue(() => forEachWindow(async (windowId) => {
+  await groupTabs(windowId, await chrome.tabs.query({ windowId }));
+  await updateTitles(windowId);
+}));
 
 chrome.runtime.onInstalled.addListener(groupAllTabs);
 chrome.windows.onCreated.addListener(groupAllTabs);
+onEnabled(groupAllTabs);
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   const loaded = changeInfo.status === 'complete';
@@ -79,8 +77,6 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (!loaded && !changedGroup) return;
 
   enqueue(async () => {
-    if (!(await isEnabled())) return;
-
     // The tab may have changed or closed while queued, so fetch its current state.
     // Closing is not an error: onRemoved updates the titles.
     const tab = await chrome.tabs.get(tabId).catch(() => null);

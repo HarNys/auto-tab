@@ -11,7 +11,12 @@ const matching = (items, query) => items
 
 globalThis.chrome = {
   runtime: { onInstalled: event('installed') },
-  storage: { sync: { get: async () => ({ autoGroupingEnabled: enabled }) } },
+  storage: {
+    sync: {
+      get: async () => ({ autoGroupingEnabled: enabled }),
+      onChanged: event('settingChanged'),
+    },
+  },
   windows: {
     onCreated: event('windowCreated'),
     get: async (id) => windows.find(w => w.id === id),
@@ -140,10 +145,31 @@ test('popup windows are never grouped', async () => {
   assert.deepEqual(groups, []);
 });
 
-test('tabs are not grouped while grouping is off', async () => {
+test('no event changes tabs or groups while grouping is off', async () => {
   enabled = false;
-  tabs = [tab(1, 'https://github.com/')];
-  await fire('updated', 1, { status: 'complete' });
+  tabs = [tab(1, 'https://github.com/', 10), tab(2, 'https://youtube.com/')];
+  groups = [{ id: 10, windowId: 1, title: 'Work' }];
+  const before = structuredClone({ tabs, groups });
   await fire('installed');
+  await fire('windowCreated', { id: 1 });
+  await fire('updated', 2, { status: 'complete' });
+  await fire('updated', 1, { groupId: 10 });
+  await fire('attached', 1, {});
+  await fire('detached', 1, {});
+  await fire('removed', 3, { isWindowClosing: false });
+  await fire('settingChanged', { autoGroupingEnabled: { oldValue: true, newValue: false } });
+  assert.deepEqual({ tabs, groups }, before);
+});
+
+test('turning grouping on groups the open tabs', async () => {
+  enabled = true;
+  tabs = [tab(1, 'https://github.com/'), tab(2, 'https://github.com/'), tab(3, 'https://youtube.com/')];
+  await fire('settingChanged', { autoGroupingEnabled: { oldValue: false, newValue: true } });
+  assert.deepEqual(titles(), ['Github [2]', 'Youtube [1]']);
+});
+
+test('a change to another setting does not group tabs', async () => {
+  tabs = [tab(1, 'https://github.com/')];
+  await fire('settingChanged', { somethingElse: { newValue: true } });
   assert.deepEqual(groups, []);
 });
