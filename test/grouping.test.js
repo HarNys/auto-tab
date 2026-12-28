@@ -22,6 +22,26 @@ test('a hostname without dots is used as it is', () => {
   assert.deepEqual(names('http://localhost:3000/'), ['Localhost']);
 });
 
+test('sites under a two-part ending are named after the part before it', () => {
+  assert.deepEqual(names('https://www.bbc.co.uk/news', 'https://amazon.co.uk/', 'https://shop.example.com.au/'), ['Bbc', 'Amazon', 'Example']);
+});
+
+test('sites on a shared hosting domain are separate from each other and from the host', () => {
+  assert.deepEqual(names('https://alice.github.io/', 'https://bob.github.io/', 'https://github.com/'), ['Alice', 'Bob', 'Github']);
+});
+
+test('a site has the same name whatever its ending or subdomain', () => {
+  assert.deepEqual(names('https://amazon.com/', 'https://amazon.co.uk/', 'https://smile.amazon.de/'), ['Amazon']);
+});
+
+test('a site that is itself a shared ending still gets a name', () => {
+  assert.deepEqual(names('https://www.gov.uk/', 'https://github.io/', 'https://t.co/'), ['Gov', 'Github', 'T']);
+});
+
+test('each IP address is its own site', () => {
+  assert.deepEqual(names('http://192.168.1.1/', 'http://10.0.1.7:8080/', 'http://[::1]/'), ['192.168.1.1', '10.0.1.7', '[::1]']);
+});
+
 test('a group is found by the name in its title', () => {
   const groups = [{ id: 1, title: 'Github' }, { id: 2, title: 'Github [12]' }, { id: 3 }];
   assert.equal(findGroup(groups, 'Github').id, 2);

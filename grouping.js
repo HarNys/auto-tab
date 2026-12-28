@@ -1,18 +1,32 @@
 // The grouping rules. Everything here works on plain tab and group objects and
 // never calls chrome.*, so it can be tested without a browser.
 
+// Endings that sites are registered under, so the site's name is the part before
+// them. This is a short selection from the Public Suffix List, not all of it.
+const SHARED_ENDINGS = new Set([
+  // Country-specific
+  'me.uk', 'nhs.uk', 'ne.jp', 'or.jp', 'go.jp', 'or.kr', 'go.kr', 'govt.nz', 'gob.mx', 'gob.ar', 'gob.es', 'gouv.fr',
+  // Hosting services, where each subdomain is somebody else's site
+  'github.io', 'gitlab.io', 'pages.dev', 'workers.dev', 'vercel.app', 'netlify.app', 'web.app', 'firebaseapp.com',
+  'herokuapp.com', 'onrender.com', 'fly.dev', 'azurewebsites.net', 'blogspot.com',
+]);
+
+// Matches endings like co.uk, com.au and ac.nz.
+const COUNTRY_ENDING = /^(ac|co|com|edu|gov|net|org)\.[a-z]{2}$/;
+
+const IPV4_ADDRESS = /^\d+\.\d+\.\d+\.\d+$/;
+
+// Returns the name of the site a hostname belongs to: "Github" for
+// docs.github.com, "Bbc" for www.bbc.co.uk. Sites that differ only in their
+// ending, like amazon.com and amazon.co.uk, share a name on purpose.
 const formatHostname = (hostname) => {
-  let domain = hostname;
-  if (domain.startsWith('www.')) {
-    domain = domain.substring(4);
-  }
-  const parts = domain.split('.');
-  if (parts.length > 2) {
-    domain = parts[parts.length - 2];
-  } else if (parts.length > 1) {
-    domain = parts[0];
-  }
-  return domain.charAt(0).toUpperCase() + domain.slice(1);
+  if (IPV4_ADDRESS.test(hostname)) return hostname;
+  const parts = hostname.replace(/^www\./, '').split('.');
+  const lastTwo = parts.slice(-2).join('.');
+  const endingLength = SHARED_ENDINGS.has(lastTwo) || COUNTRY_ENDING.test(lastTwo) ? 2 : 1;
+  // A hostname that is nothing but an ending (gov.uk, localhost) uses its first part.
+  const name = parts[Math.max(parts.length - endingLength - 1, 0)];
+  return name.charAt(0).toUpperCase() + name.slice(1);
 };
 
 // Returns the group name for a tab, or null if the tab must not be grouped
